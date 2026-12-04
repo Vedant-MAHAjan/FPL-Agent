@@ -123,6 +123,7 @@ def main():
     print(f"  as of GW{state['as_of_gw']} · bank £{state['bank']/10:.1f}m")
     print(f"  !! FREE TRANSFERS = {free_transfers}  [{src}] -- the API does NOT expose FT; "
           f"CONFIRM against the FPL app before trusting the hit math. Re-run with --ft N to correct.")
+    print(f"  FT trail: {state['free_transfer_trail']}")
     print(f"  {', '.join(el[p['id']]['web_name'] for p in state['squad'])}")
     dead = _dead_slots(state["squad"], el)
     for name, why in dead:

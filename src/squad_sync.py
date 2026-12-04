@@ -30,27 +30,39 @@ def _latest_picks(entry_id: int, bootstrap: dict):
     raise RuntimeError(f"no set picks found for entry {entry_id}")
 
 
-def _free_transfers(history: dict, bootstrap: dict) -> int:
-    """Best-effort free transfers for the next gameweek after the latest completed one, derived
-    from transfer history (the public API doesn't expose FT directly). Verify against the app.
+def free_transfer_trail(history: dict, bootstrap: dict) -> list:
+    """Free transfers gameweek by gameweek, derived from transfer history (the public API doesn't
+    expose FT directly). One row per played GW: FT available going in, transfers made, chip.
 
-    Chip-aware: on a wildcard or free-hit week transfers are unlimited and free, so they do NOT
-    consume the free-transfer bank - it simply carries over and still accrues +1. The previous
-    version subtracted those transfers, which wrongly zeroed the FT count after any chip week.
+    FPL rule: a wildcard or free hit keeps the saved free transfers but earns no +1 that week,
+    so the bank is frozen. (Adding +1 on chip weeks overstated FT by one after GW11's wildcard.)
     """
     cap = bootstrap["game_settings"]["max_extra_free_transfers"] + 1
-    free_chip_gws = {
-        c["event"] for c in history.get("chips", []) if c.get("name") in ("wildcard", "freehit")
-    }
+    chip_by_gw = {c["event"]: c.get("name") for c in history.get("chips", [])}
     ft = 1  # available for the first transfer-eligible gw
+    trail = []
     for row in sorted(history.get("current", []), key=lambda r: r["event"]):
-        if row["event"] == 1:
+        gw, made = row["event"], row["event_transfers"]
+        chip = chip_by_gw.get(gw)
+        if gw == 1:
             continue  # GW1 is the free, unlimited initial build
-        if row["event"] in free_chip_gws:
-            ft = min(cap, ft + 1)  # chip week: no FT spent, just accrue
-        else:
-            ft = min(cap, max(0, ft - row["event_transfers"]) + 1)
-    return ft
+        trail.append({"gw": gw, "ft_available": ft, "transfers": made, "chip": chip})
+        if chip in ("wildcard", "freehit"):
+            continue  # bank frozen: nothing spent, nothing earned
+        ft = min(cap, max(0, ft - made) + 1)
+    trail.append({"gw": None, "ft_available": ft, "transfers": None, "chip": None})
+    return trail
+
+
+def _free_transfers(history: dict, bootstrap: dict) -> int:
+    return free_transfer_trail(history, bootstrap)[-1]["ft_available"]
+
+
+def format_trail(trail: list) -> str:
+    def cell(r):
+        chip = f" {r['chip']}" if r["chip"] else ""
+        return f"GW{r['gw']}:{r['ft_available']}ft/{r['transfers']}tx{chip}"
+    return " -> ".join(cell(r) for r in trail[:-1]) + f" => next GW: {trail[-1]['ft_available']} FT"
 
 
 def _chip_inventory(bootstrap: dict, history: dict) -> dict:
@@ -102,7 +114,8 @@ def sync_squad_state(entry_id: int) -> dict:
 
     cap = next((p["element"] for p in picks["picks"] if p["is_captain"]), None)
     vice = next((p["element"] for p in picks["picks"] if p["is_vice_captain"]), None)
-    ft = _free_transfers(history, bootstrap)
+    trail = free_transfer_trail(history, bootstrap)
+    ft = trail[-1]["ft_available"]
 
     state = {
         "as_of_gw": gw,
@@ -111,6 +124,7 @@ def sync_squad_state(entry_id: int) -> dict:
         "bank": eh["bank"],
         "team_value": eh["value"],
         "free_transfers": ft,
+        "free_transfer_trail": format_trail(trail),
         "max_banked_free_transfers": bootstrap["game_settings"]["max_extra_free_transfers"],
         "captain_id": cap,
         "vice_captain_id": vice,

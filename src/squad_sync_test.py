@@ -26,16 +26,28 @@ def test_spending_one_each_week_stays_at_one():
     assert ft == 1, ft
 
 
-def test_wildcard_week_does_not_burn_ft():
-    # Wildcard in GW3 with 10 transfers must NOT zero the bank. Idle GW2 -> 2; WC GW3 -> accrues to
-    # 3 (no spend); idle GW4 -> 4. The old bug returned 1 here.
+def test_wildcard_week_freezes_ft():
+    # Idle GW2 -> 2 for GW3; WC GW3 with 10 transfers keeps 2 but earns no +1; idle GW4 -> 3.
     hist = _hist({1: 0, 2: 0, 3: 10, 4: 0}, chips=[{"name": "wildcard", "event": 3}])
-    assert _free_transfers(hist, BOOT) == 4, _free_transfers(hist, BOOT)
+    assert _free_transfers(hist, BOOT) == 3, _free_transfers(hist, BOOT)
 
 
-def test_freehit_week_does_not_burn_ft():
+def test_freehit_week_freezes_ft():
     hist = _hist({1: 0, 2: 1, 3: 11, 4: 0}, chips=[{"name": "freehit", "event": 3}])
-    # GW2 spend1 ->1; FH GW3 -> accrue to 2; idle GW4 -> 3
+    # GW2 spend1 -> 1 for GW3; FH GW3 frozen at 1; idle GW4 -> 2
+    assert _free_transfers(hist, BOOT) == 2, _free_transfers(hist, BOOT)
+
+
+def test_bench_boost_and_triple_captain_still_earn_ft():
+    hist = _hist({1: 0, 2: 1, 3: 0, 4: 0}, chips=[{"name": "bboost", "event": 3}, {"name": "3xc", "event": 4}])
+    assert _free_transfers(hist, BOOT) == 3, _free_transfers(hist, BOOT)
+
+
+def test_real_2026_season_gw14_has_three():
+    # Our actual GW2-13 transfer counts: WC GW11, BB GW12, idle GW13. Confirmed 3 FT in the app
+    # for GW14 (2026-12-04); the old accrue-on-chip rule said 4.
+    tx = {1: 0, 2: 1, 3: 1, 4: 0, 5: 2, 6: 1, 7: 0, 8: 2, 9: 1, 10: 1, 11: 0, 12: 0, 13: 0}
+    hist = _hist(tx, chips=[{"name": "wildcard", "event": 11}, {"name": "bboost", "event": 12}])
     assert _free_transfers(hist, BOOT) == 3, _free_transfers(hist, BOOT)
 
 
