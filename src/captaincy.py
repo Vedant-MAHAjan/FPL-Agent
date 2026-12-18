@@ -8,10 +8,9 @@ options are within noise does the lower-owned one win, buying upside at no expec
 climb from a mid rank).
 """
 
-# Projected points over the 3-GW horizon treated as a tie: ~0.17/GW, small next to how noisy a single
-# week is (single-week rank correlation of projections vs points ~0.1 in the backtests). A judgment
-# threshold, not a fitted one - revisit once the captain log has enough weeks.
-CAPTAIN_TIE = 0.5
+# Next-gameweek projected points treated as a tie (captaincy is picked on next week only, see lineup.py).
+# A judgment threshold, not a fitted one - revisit once the captain log has enough weeks.
+CAPTAIN_TIE = 0.2
 
 
 def choose_captain(candidates: list, tie: float = CAPTAIN_TIE) -> dict:
@@ -22,8 +21,10 @@ def choose_captain(candidates: list, tie: float = CAPTAIN_TIE) -> dict:
     return min(close, key=lambda c: (c["ownership"], -c["projected_points"]))
 
 
-def captain_table(starting_xi: list, ownership_by_id: dict, n: int = 3) -> list:
-    """Top n captain options from the XI with projection and ownership, best projection first."""
-    rows = [{"id": p["id"], "web_name": p["web_name"], "projected_points": p["projected_points"],
+def captain_table(starting_xi: list, ownership_by_id: dict, n: int = 3, points=None) -> list:
+    """Top n captain options from the XI with projection and ownership, best projection first.
+    points(player) picks the projection to rank on (default: the horizon total)."""
+    points = points or (lambda p: p["projected_points"])
+    rows = [{"id": p["id"], "web_name": p["web_name"], "projected_points": points(p),
              "ownership": ownership_by_id.get(p["id"], 0.0)} for p in starting_xi]
     return sorted(rows, key=lambda r: -r["projected_points"])[:n]

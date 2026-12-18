@@ -7,6 +7,10 @@ Result 2026-11-06 (GW2-9): the rules agreed in 7 of 8 weeks; the one disagreemen
 the 3-gameweek pick, 66 vs 62 captain points in total. No evidence for switching, so the optimizer's
 3-gameweek captain stays.
 
+Result 2026-12-10 (GW2-14): next gameweek 98 vs 3-gameweek 88 (hindsight 163). Five disagreements,
+next-week won three (GW10, 12, 14). Small sample, but captaincy is re-picked weekly, so the armband
+(and the XI/bench) now use the next-gameweek projection - see lineup.py.
+
 Run: python src/backtest_captain.py [entry_id]
 """
 

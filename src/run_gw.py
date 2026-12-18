@@ -17,6 +17,7 @@ import opponent_strength
 import recent_form
 import squad_sync
 from captaincy import CAPTAIN_TIE, captain_table, choose_captain
+from lineup import next_gw_points, with_next_gw_lineup
 from fpl_api import get_bootstrap_static, get_element_summary, get_fixtures
 from optimizer import squad_rules_from_bootstrap
 from projections import build_multi_gw_projections, load_preseason_rate_baseline
@@ -144,7 +145,7 @@ def main():
     rules = squad_rules_from_bootstrap(bootstrap)
     plan = best_transfer_plan(projections, rules, state, free_transfers)
     best = plan["best"]
-    r = best["result"]
+    r = with_next_gw_lineup(best["result"], rules)
     tin = {p["id"] for p in r["squad"]} - owned_ids
     tout = owned_ids - {p["id"] for p in r["squad"]}
     print(f"  numeric recommends {best['num_transfers']} transfer(s) (hit {best['hit']}, net {best['net_score']:.1f}):")
@@ -155,9 +156,11 @@ def main():
         print("    (bank - no transfer beats holding)")
     print(f"    C {own(r['captain']['id'])}  ·  VC {own(r['vice_captain']['id'])}")
     ownership = {i: float(e["selected_by_percent"]) for i, e in el.items()}
-    options = captain_table(r["starting_xi"], ownership)
+    options = captain_table(r["starting_xi"], ownership, points=next_gw_points)
     pick = choose_captain(options)
-    print("    captain options (3-GW projection, ownership): " +
+    print(f"    XI: {', '.join(p['web_name'] for p in r['starting_xi'])}  ·  bench: "
+          f"{', '.join(p['web_name'] for p in r['bench'])}")
+    print(f"    captain options (GW{gw} projection, ownership): " +
           ", ".join(f"{o['web_name']} {o['projected_points']:.1f} ({o['ownership']:.0f}%)" for o in options))
     if pick["id"] != r["captain"]["id"]:
         print(f"    -> captain {pick['web_name']}: within {CAPTAIN_TIE} of the top projection and lower-owned "
