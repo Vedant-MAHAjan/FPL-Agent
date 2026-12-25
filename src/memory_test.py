@@ -154,6 +154,16 @@ def test_bench_boost_counts_all_fifteen_without_autosubs():
     assert j["auto_subs"] == [] and j["gross"] == 20 + 2 + 8, j
 
 
+def test_triple_captain_triples_the_armband_and_follows_it_to_the_vice():
+    points = {i: 2 for i in POS}
+    o = _resolve(_record(chip="3xc"), points, ALL_PLAYED)
+    assert o["starting_xi_total"] == 11 * 2 + 2 * 2 and o["judgment_delta"] == 2, o
+    points = {**points, 30: 0, 20: 10}
+    o = _resolve(_record(chip="3xc"), points, {**ALL_PLAYED, 30: 0})
+    j = o["judgment_scoring"]
+    assert j["armband_id"] == 20 and j["gross"] == 9 * 2 + 10 + 2 + 2 * 10, j
+
+
 def main():
     tests = [v for k, v in sorted(globals().items()) if k.startswith("test_")]
     for t in tests:

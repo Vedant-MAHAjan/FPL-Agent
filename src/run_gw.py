@@ -163,8 +163,8 @@ def main():
     print(f"    captain options (GW{gw} projection, ownership): " +
           ", ".join(f"{o['web_name']} {o['projected_points']:.1f} ({o['ownership']:.0f}%)" for o in options))
     if pick["id"] != r["captain"]["id"]:
-        print(f"    -> captain {pick['web_name']}: within {CAPTAIN_TIE} of the top projection and lower-owned "
-              f"(same expected points, more upside for climbing rank)")
+        print(f"    -> captain {pick['web_name']}: within {CAPTAIN_TIE} of the top projection and higher-owned "
+              f"(same expected points, less rank risk)")
     wc = wildcard_plan(projections, rules, state, plan)
     print(f"  wildcard check: best squad reachable makes {wc['num_transfers']} change(s), "
           f"{wc['gain_vs_best_regular']:+.1f} pts over the plan above (3-GW horizon)")

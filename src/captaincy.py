@@ -3,22 +3,22 @@
 Relative to the field, your gain from a player is (your multiplier - field effective ownership) x
 his points, so swapping captain from A to B changes your expected gain by exactly B's points minus
 A's: ownership cancels out of the expected comparison. What ownership changes is variance - a
-low-owned captain moves your rank further either way. So expected points decide; only when the best
-options are within noise does the lower-owned one win, buying upside at no expected cost (the way to
-climb from a mid rank).
+low-owned captain moves your rank further either way. So expected points decide; within noise the
+HIGHER-owned option wins, which keeps rank risk low while the season plan is template-first.
+Backtest GW2-16: higher-owned within 1.0 scored 113 captain points, lower-owned within 0.5 scored 93.
 """
 
 # Next-gameweek projected points treated as a tie (captaincy is picked on next week only, see lineup.py).
-# A judgment threshold, not a fitted one - revisit once the captain log has enough weeks.
-CAPTAIN_TIE = 0.2
+# Picked from the backtest above, so partly fitted to it - re-check as weeks accumulate.
+CAPTAIN_TIE = 1.0
 
 
 def choose_captain(candidates: list, tie: float = CAPTAIN_TIE) -> dict:
     """candidates: [{'id', 'web_name', 'projected_points', 'ownership'}] for the starting XI.
-    Returns the lowest-owned candidate within `tie` of the top projection."""
+    Returns the highest-owned candidate within `tie` of the top projection."""
     best = max(c["projected_points"] for c in candidates)
     close = [c for c in candidates if best - c["projected_points"] <= tie]
-    return min(close, key=lambda c: (c["ownership"], -c["projected_points"]))
+    return max(close, key=lambda c: (c["ownership"], c["projected_points"]))
 
 
 def captain_table(starting_xi: list, ownership_by_id: dict, n: int = 3, points=None) -> list:
