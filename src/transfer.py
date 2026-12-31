@@ -8,11 +8,14 @@ from optimizer import optimize_squad
 
 HIT_COST = 4
 MAX_TRANSFERS_CONSIDERED = 5  # beyond this you're better off wildcarding, not stacking hits
-# Projected points (over the 3-GW horizon) an extra banked free transfer is worth next week:
-# best 2-FT plan minus best 1-FT plan on our real squads, GW4-12 snapshots - mean 2.1, median 2.2.
-# A move must beat this to be worth spending a free transfer that would otherwise roll over.
-FT_ROLL_VALUE = 2.0
+# Projected points (3-GW horizon) the 2nd, 3rd, 4th and 5th banked free transfer are each worth:
+# best k-FT plan minus best (k-1)-FT plan on our real squads, GW4-16 (backtest_ft_value.py) - means
+# 2.1, 1.6, 1.2; the 5th is extrapolated. A flat 2.0 per transfer overvalued big banks (GW18).
+FT_MARGINAL_VALUES = (2.1, 1.6, 1.2, 0.8)
 FT_CAP = 5
+# Plans within this many points (3-GW total incl. banked-transfer value) are a coin flip: a 0.1 change
+# in FT value flipped GW9, and one transfer's real 3-week result swings 10-20 points on luck.
+CLOSE_CALL = 1.0
 
 
 def sell_price(purchase_price: int, now_cost: int) -> int:
@@ -80,10 +83,18 @@ def best_transfer_plan(projections: list, rules: dict, squad_state: dict, free_t
     return {"best": choose_plan(candidates), "all_candidates": candidates}
 
 
-def roll_credit(free_transfers: int, used: int, ft_value: float = FT_ROLL_VALUE, cap: int = FT_CAP) -> float:
+def roll_credit(free_transfers: int, used: int, values: tuple = FT_MARGINAL_VALUES, cap: int = FT_CAP) -> float:
     """Value of the free transfers this plan leaves to roll into next week, beyond the 1 you'd get anyway."""
     carried = min(cap, max(0, free_transfers - used) + 1)
-    return ft_value * (carried - 1)
+    return round(sum(values[:carried - 1]), 2)
+
+
+def close_call(candidates: list, margin: float = CLOSE_CALL) -> dict | None:
+    """The runner-up plan when it's within `margin` of the pick, else None."""
+    best = choose_plan(candidates)
+    total = lambda c: c["net_score"] + c.get("roll_credit", 0.0)  # noqa: E731
+    rivals = [c for c in candidates if c is not best and total(best) - total(c) <= margin]
+    return max(rivals, key=total) if rivals else None
 
 
 def choose_plan(candidates: list) -> dict:

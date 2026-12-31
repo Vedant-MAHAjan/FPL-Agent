@@ -22,7 +22,7 @@ from fpl_api import get_bootstrap_static, get_element_summary, get_fixtures
 from optimizer import squad_rules_from_bootstrap
 from projections import build_multi_gw_projections, load_preseason_rate_baseline
 from scan import scan_pool, log_scan, format_scan, template_gap, format_template_gap
-from transfer import best_transfer_plan, wildcard_plan
+from transfer import best_transfer_plan, close_call, wildcard_plan
 
 RAW_DIR = os.path.join(os.path.dirname(__file__), "..", "data", "raw")
 DEFAULT_ENTRY = 2360640
@@ -154,6 +154,23 @@ def main():
         print(f"    OUT {', '.join(own(i) for i in tout)}  ->  IN {', '.join(own(i) for i in tin)}")
     else:
         print("    (bank - no transfer beats holding)")
+    print("    every plan (3-GW projection after hits, + value of transfers left to bank):")
+    for c in plan["all_candidates"]:
+        sq = {p["id"] for p in c["result"]["squad"]}
+        moves = (f"OUT {', '.join(el[i]['web_name'] for i in owned_ids - sq)} -> "
+                 f"IN {', '.join(el[i]['web_name'] for i in sq - owned_ids)}") if sq != owned_ids else "hold"
+        mark = " <- pick" if c is best else ""
+        print(f"      {c['num_transfers']}: {c['net_score']:.1f} + {c['roll_credit']:.1f} = "
+              f"{c['net_score'] + c['roll_credit']:.1f}  {moves}{mark}")
+    rival = close_call(plan["all_candidates"])
+    if rival is not None:
+        gap = (best["net_score"] + best["roll_credit"]) - (rival["net_score"] + rival["roll_credit"])
+        print(f"    !! COIN FLIP: {rival['num_transfers']}-transfer plan is only {gap:.1f} behind - "
+              f"show both, decide on news, log it as a bet")
+    raw_best = max(plan["all_candidates"], key=lambda c: (c["net_score"], -c["num_transfers"]))
+    if raw_best is not best:
+        print(f"    !! best on projection alone is {raw_best['num_transfers']} transfer(s), "
+              f"{raw_best['net_score'] - best['net_score']:+.1f} pts - banking transfers is what tips it")
     print(f"    C {own(r['captain']['id'])}  ·  VC {own(r['vice_captain']['id'])}")
     ownership = {i: float(e["selected_by_percent"]) for i, e in el.items()}
     options = captain_table(r["starting_xi"], ownership, points=next_gw_points)
