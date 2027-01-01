@@ -9,24 +9,33 @@ the transfer and the sync (that put a wildcard £0.1m over budget).
 """
 import argparse
 
+import requests
+
 import memory
 from fpl_api import get_bootstrap_static, get_element_summary, get_entry_history, get_entry_picks, get_entry_transfers
 
 
 def _latest_picks(entry_id: int, bootstrap: dict):
-    """The most recent gameweek the entry has a team set for (current or next), walking back
-    until a picks payload actually exists."""
+    """(latest gw with a team set, gw the real squad comes from, that gw's picks). The two differ
+    after a free hit: its squad lasts one week, so the real one is the team from the week before."""
     events = bootstrap["events"]
     cur = next((e["id"] for e in events if e.get("is_current")), None)
     nxt = next((e["id"] for e in events if e.get("is_next")), None)
     start = max([g for g in (cur, nxt) if g] or [1])
+    latest = None
     for gw in range(start, 0, -1):
         try:
             picks = get_entry_picks(entry_id, gw)
-        except Exception:
+        except requests.HTTPError as e:
+            # Only "no team yet" may walk back; any other failure would silently return an old squad.
+            if e.response is not None and e.response.status_code == 404:
+                continue
+            raise
+        if not picks.get("picks"):
             continue
-        if picks.get("picks"):
-            return gw, picks
+        latest = latest or gw
+        if picks.get("active_chip") != "freehit":
+            return latest, gw, picks
     raise RuntimeError(f"no set picks found for entry {entry_id}")
 
 
@@ -96,7 +105,7 @@ def sync_squad_state(entry_id: int) -> dict:
     bootstrap = get_bootstrap_static()
     el = {e["id"]: e for e in bootstrap["elements"]}
     history = get_entry_history(entry_id)
-    gw, picks = _latest_picks(entry_id, bootstrap)
+    gw, squad_gw, picks = _latest_picks(entry_id, bootstrap)
     eh = picks["entry_history"]
 
     freehit_gws = {c["event"] for c in history.get("chips", []) if c["name"] == "freehit"}
@@ -129,7 +138,7 @@ def sync_squad_state(entry_id: int) -> dict:
         "captain_id": cap,
         "vice_captain_id": vice,
         "chips": _chip_inventory(bootstrap, history),
-        "synced_from": f"entry/{entry_id}/event/{gw}/picks",
+        "synced_from": f"entry/{entry_id}/event/{squad_gw}/picks",
     }
     memory._save_squad_state(state)
     return state

@@ -2,6 +2,9 @@
 API. Run: python src/squad_sync_test.py
 """
 
+import requests
+
+import squad_sync
 from squad_sync import _free_transfers, purchase_prices
 
 BOOT = {"game_settings": {"max_extra_free_transfers": 4}}  # cap = 5
@@ -67,6 +70,43 @@ def test_free_hit_transfers_are_ignored():
     transfers = [{"event": 4, "time": "a", "element_in": 7, "element_in_cost": 60},
                  {"event": 8, "time": "b", "element_in": 7, "element_in_cost": 64}]  # free-hit week
     assert purchase_prices([7], transfers, {8}, lambda pid: 0) == {7: 60}
+
+
+def _latest(by_gw, current):
+    """Run _latest_picks on fake picks. by_gw values: a chip name, None, or an HTTP error code."""
+    def fake(entry_id, gw):
+        v = by_gw[gw]
+        if isinstance(v, int):
+            resp = requests.Response()
+            resp.status_code = v
+            raise requests.HTTPError(response=resp)
+        return {"active_chip": v, "picks": [{"element": gw}]}
+    boot = {"events": [{"id": current, "is_current": True}, {"id": current + 1, "is_next": True}]}
+    old, squad_sync.get_entry_picks = squad_sync.get_entry_picks, fake
+    try:
+        latest, squad_gw, picks = squad_sync._latest_picks(1, boot)
+        assert picks["picks"][0]["element"] == squad_gw
+        return latest, squad_gw
+    finally:
+        squad_sync.get_entry_picks = old
+
+
+def test_free_hit_squad_is_not_the_real_squad():
+    # Latest week stays 19 (news_digest plans for latest + 1); the squad comes from 18.
+    assert _latest({20: 404, 19: "freehit", 18: None}, 19) == (19, 18)
+
+
+def test_other_chips_keep_their_squad():
+    for chip in (None, "wildcard", "bboost", "3xc"):
+        assert _latest({20: 404, 19: chip, 18: None}, 19) == (19, 19), chip
+
+
+def test_api_failure_raises_instead_of_using_an_old_squad():
+    try:
+        _latest({20: 404, 19: "freehit", 18: 503, 17: None}, 19)
+    except requests.HTTPError:
+        return
+    raise AssertionError("a 503 should not fall back to GW17's squad")
 
 
 def main():
